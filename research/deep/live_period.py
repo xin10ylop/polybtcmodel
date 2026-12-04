@@ -45,6 +45,6 @@ X = pd.DataFrame(rows); out = []
 for d, g in X.groupby("day", sort=False):
     c = g[g.cur.notna()]; n = g[g.new.notna()]
     out.append({"day (UTC)": d, "CURRENT trades": len(c), "won": int(c.cur.sum()), "win %": round(100 * c.cur.mean(), 1) if len(c) else np.nan, "$10 flat": int(np.where(c.cur.astype(bool), 10, -10).sum()), "$10, strongest x2": int((np.where(c.cur.astype(bool), 10, -10) * np.where(c.dbl, 2, 1)).sum()),
-                "1.6x RULE trades": len(n), "won ": int(n.new.sum()), "win % ": round(100 * n.new.mean(), 1) if len(n) else np.nan, "$10": int(np.where(n.new.astype(bool), 10, -10).sum())})
+                "1.6x RULE trades": len(n), "won ": int(n.new.sum()), "win % ": round(100 * n.new.mean(), 1) if len(n) else np.nan, "$10": int(np.where(n.new.astype(bool), 10, -10).sum()), "$10, strongest x2 ": int((np.where(n.new.astype(bool), 10, -10) * np.where(n.dbl, 2, 1)).sum())})
 O = pd.DataFrame(out); tot = O.sum(numeric_only=True); tot["day (UTC)"] = "TOTAL"; tot["win %"] = round(100 * tot["won"] / tot["CURRENT trades"], 1); tot["win % "] = round(100 * tot["won "] / tot["1.6x RULE trades"], 1); O = pd.concat([O, pd.DataFrame([tot])], ignore_index=True)
 pd.set_option("display.width", 250); print(O.to_string(index=False))
