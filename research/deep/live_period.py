@@ -9,6 +9,8 @@ def prod(dec):
     F = pd.concat([pd.read_parquet(f) for f in sorted(glob.glob(f"{DEEP}live_check_feats_d{dec}_*.parquet"))]).drop_duplicates("T", keep="last").set_index("T").sort_index(); meta = json.load(open(f"{MOD}ourcase_BTC_d{dec}_live.json"))
     return pd.Series(lgb.Booster(model_file=f"{MOD}ourcase_BTC_d{dec}_live.txt").predict(F[meta["features"]].values), index=F.index), meta["tier_abs_score"]["top30"]
 S120, thr = prod(-120); S45, thr45 = prod(-45)
+cov = S120.index[(S120.index >= t0) & (S120.index < t1)]; gaps = int(((t1 - t0) // 300) - len(cov))      # windows missing from the model inputs (each input file needs 10 days of history before its first window)
+print(f"model inputs cover {pd.Timestamp(cov.min(), unit='s')} .. {pd.Timestamp(cov.max(), unit='s')}; windows missing in the period: {gaps}" + ("   <-- INCOMPLETE" if gaps > 1 else ""))
 T = [int(w) for w in S120.index if t0 <= w < t1 and abs(S120[w]) >= thr and (pd.Timestamp(w, unit="s").dayofweek >= 5 or pd.Timestamp(w, unit="s").hour >= 16)]
 CACHE = f"{DEEP}strong_lab_tapes.pkl"; TP = pickle.load(open(CACHE, "rb")) if os.path.exists(CACHE) else {}
 def fetch(w):
