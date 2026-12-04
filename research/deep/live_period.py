@@ -35,8 +35,10 @@ def sim(w, strong_check):
     k = np.flatnonzero(~tb & (rel >= -118) & (rel <= stop) & (po <= 0.50 + 1e-6))
     if not len(k): return None
     c = np.cumsum(usd[k]); okq = (po[k] < 0.495) | (c >= 50.0)
-    return (up if sd == 0 else not up) if okq.any() else None
-rows = []
+    if not okq.any(): return None
+    j = int(np.argmax(okq)); VA[w, strong_check] = float(max(c[-1] - 50.0, 0.0)) if c[j] >= 50.0 else float(usd[k[j:]].sum())      # dollars left for us after the queue (as policy_lab)
+    return up if sd == 0 else not up
+VA = {}; rows = []
 for w in T:
     d = pd.Timestamp(w, unit="s").strftime("%a %m-%d"); m = abs(S120[w]) / thr
     a = sim(w, False); b = sim(w, True) if m >= 1.6 else None
@@ -48,3 +50,10 @@ for d, g in X.groupby("day", sort=False):
                 "1.6x RULE trades": len(n), "won ": int(n.new.sum()), "win % ": round(100 * n.new.mean(), 1) if len(n) else np.nan, "$10": int(np.where(n.new.astype(bool), 10, -10).sum()), "$10, strongest x2 ": int((np.where(n.new.astype(bool), 10, -10) * np.where(n.dbl, 2, 1)).sum())})
 O = pd.DataFrame(out); tot = O.sum(numeric_only=True); tot["day (UTC)"] = "TOTAL"; tot["win %"] = round(100 * tot["won"] / tot["CURRENT trades"], 1); tot["win % "] = round(100 * tot["won "] / tot["1.6x RULE trades"], 1); O = pd.concat([O, pd.DataFrame([tot])], ignore_index=True)
 pd.set_option("display.width", 250); print(O.to_string(index=False))
+def big(col, strong, base, x2):
+    g = X[X[col].notna()]; st = np.where(x2 & g.dbl.values, 2 * base, base); va = np.array([VA.get((w, strong), 0.0) for w in g["T"]]); s_ = np.minimum(st, va)
+    return (np.where(g[col].astype(bool).values, 1.0, -1.0) * s_ + s_ / 0.5 * 0.0035).sum(), s_.mean()
+print("\nbigger stakes, limited to the dollars really sold into the bid (rebate included):")
+for base in (100, 200):
+    for lbl, col, strong in (("current rule", "cur", False), ("1.6x rule", "new", True)):
+        f, af = big(col, strong, base, False); d, ad = big(col, strong, base, True); print(f"   ${base}: {lbl:13s} flat ${f:+,.0f} (avg ${af:.0f} filled)   strongest doubled ${d:+,.0f}")
