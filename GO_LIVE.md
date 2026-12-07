@@ -209,3 +209,17 @@ largely independent of the strong ones.  Research: `research/deep/dd_data.py`, `
 $196 to $94-104 at about the same profit).  Jun 1 - Dec 3 at $8 against the deployed 1.6x rule at $10: profit $2,830 vs $2,716, DD95 (95th percentile of
 the max drawdown over day reshuffles) $144 vs $228, worst day -$48 vs -$99, losing weeks 2 vs 5 of 27; at ten times the size with real fill limits
 $19,468 vs $17,093, DD95 $1,458 vs $2,081.  About 14 trades a day instead of 6.  Tests: `tests/test_edge_sizing.py`, `tests/test_executor_fake.py`.
+
+## Audit of edge sizing and the December models (2026-12-07)
+
+* As deployed (live Nov 7 model, Nov 10 - Dec 3, `research/deep/audit_edge.py`): edge sizing $302 vs $436 for the 1.6x rule, max drawdown $41 vs $69, worst
+  day -$34 vs -$69.  With the research models the same weeks give $259 vs $252 and $33 vs $91: the live and research models agree to 0.986, the gap is a
+  few hundred borderline windows, i.e. noise over 3.5 weeks.
+* Paired day-bootstrap over Jun 1 - Dec 3 (same resampled days for both rules): profit difference a coin flip (median +$13, edge sizing ahead in 52 % of
+  runs), drawdown smaller in 91 % of runs, typically by 35 %.
+* Fill model against the real fills of Nov 10-15: weak signals 42 % won real vs 42 % simulated; strong signals 64 % real vs 52 % simulated (pessimistic).
+* Order sizes: the SDK rounds limit orders to 2 decimals of size and 4 of amount on one-cent markets, so fractional sizes are valid; 5 shares minimum kept.
+* Concurrency: at most 2 bids in any 9-minute span (MAX_OPEN 6).
+* The live models are now the research's own monthly models: `scripts/train_month_model.py 2026-12` (trained through 2026-11-29, thresholds from the
+  walk-forward out-of-sample scores of all earlier months: T-120 top 30 % 0.0712, T-45 0.0888); its December scores equal the research model's exactly.
+  Retrain on the first days of each month with the same script (it needs the full Binance history: `research/deep/wf_rebuild.py` and its inputs).

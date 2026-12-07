@@ -1,13 +1,13 @@
 {
  "asset": "BTC",
  "decision_offset": -120,
- "rows": 574557,
+ "rows": 593565,
  "phases": [
   0,
   120,
   240
  ],
- "trained_through": "2026-11-07 23:54:00",
+ "trained_through": "2026-11-29 23:54:00",
  "features": [
   "lrv_10",
   "lrv_30",
@@ -116,15 +116,16 @@
   "reg_cp10_7d"
  ],
  "scale_coef": [
-  9.163553084338115,
-  0.08498952626808944,
-  0.28787938769117266
+  9.149837389493504,
+  0.08642107434896447,
+  0.2857441600168484
  ],
  "tier_abs_score": {
-  "top5": 0.1435386938420793,
-  "top15": 0.10128768498017454,
-  "top30": 0.0700208716834402
+  "top5": 0.14594543764152026,
+  "top15": 0.10285668640957127,
+  "top30": 0.07120874018926678
  },
- "tier_source": "walk-forward OOS scores 2026-08..2026-11",
- "params": "lgb huber 300 rounds, lr 0.02, 15 leaves, min_data 400, ff 0.5, bag 0.7, l2 50"
+ "tier_source": "walk-forward OOS scores 2025-10..2026-11",
+ "params": "lgb huber 300 rounds, lr 0.02, 15 leaves, min_data 400, ff 0.5, bag 0.7, l2 50 (scripts/train_month_model.py, as research/deep/wf_rebuild.py)",
+ "month": "2026-12"
 }
