@@ -3,8 +3,27 @@ uses) plus `f_disp15`, trained on the Binance TWAP60(end) vs TWAP60(start) move 
 (scripts/dump_feats.py, scripts/train_ourcase_prod.py with BOOK=0).  score > 0 = UP.  The rule trades when |score| is at least the
 `tier` threshold stored with the model (top 15 % of |score| in the walk-forward out-of-sample months Aug-Nov 2026).
 The book-depth inputs of the research variant are NOT used: the 1-5 % depth bands cannot be rebuilt from a live feed."""
-import os, json, numpy as np, lightgbm as lgb
-ASSET = "BTC"; MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models")
+import os, json, glob, functools, numpy as np, lightgbm as lgb
+ASSET = "BTC"; MODELS = os.environ.get("NEWA_MODELS") or os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models"))   # NEWA_MODELS: tests only
+MODELS_LIVE = os.environ.get("NEWA_MODELS_LIVE", "/home/user/models_live")     # month folders written by scripts/monthly_refresh.py (outside git)
+
+
+def pair_month(d):
+    """The month of the T-120 / T-45 model pair in folder `d` ('' when the pair is missing or the two months differ)."""
+    try: m = {json.load(open(os.path.join(d, f"ourcase_{ASSET}_d{k}_live.json"))).get("month", "") for k in (-120, -45)}
+    except (OSError, ValueError): return ""
+    return m.pop() if len(m) == 1 else ""
+
+
+@functools.lru_cache(maxsize=1)
+def model_dir():
+    """Folder of the newest model pair: the repo's models/ or a MODELS_LIVE/<YYYY-MM> folder that passed monthly_refresh's checks (READY file).
+    Chosen once per process, so both decisions always load the same pair."""
+    best = (pair_month(MODELS), MODELS)
+    for r in glob.glob(os.path.join(MODELS_LIVE, "*", "READY")):
+        d = os.path.dirname(r); m = pair_month(d)
+        if m and m > best[0]: best = (m, d)
+    return best[1]
 
 
 def disp15(s_close_last60):
@@ -18,7 +37,7 @@ def disp15(s_close_last60):
 
 class NewA:
     def __init__(self, tier=None, path=None):
-        base = path or os.path.join(MODELS, f"ourcase_{ASSET}_d{int(os.environ.get('A_DEC', '-45'))}_live"); self.meta = json.load(open(base + ".json")); self.booster = lgb.Booster(model_file=base + ".txt")
+        base = path or os.path.join(model_dir(), f"ourcase_{ASSET}_d{int(os.environ.get('A_DEC', '-45'))}_live"); self.meta = json.load(open(base + ".json")); self.booster = lgb.Booster(model_file=base + ".txt")
         self.feats = self.meta["features"]; self.tier = tier or os.environ.get("NEWA_TIER", "top15"); self.thr = float(self.meta["tier_abs_score"][self.tier])
 
     def score(self, X, s_close_last60):

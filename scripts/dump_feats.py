@@ -17,7 +17,7 @@ from btcmodel.timeline import load_timeline
 from btcmodel.features import Base, FeatureEngine, W
 from btcmodel.regime import regime_features
 from btcmodel.predictor import Predictor
-OUT = "/home/user/data/deep"; D = int(os.environ.get("DEC", "-45"))      # decision offset from the nominal open (features use seconds < T+D)
+OUT = os.environ.get("DEEP_DIR", "/home/user/data/deep"); D = int(os.environ.get("DEC", "-45"))      # decision offset from the nominal open (features use seconds < T+D)
 
 def ffill(a):
     a = np.asarray(a, np.float64); m = ~np.isfinite(a) | (a <= 0); idx = np.where(~m, np.arange(len(a)), 0); np.maximum.accumulate(idx, out=idx); return a[idx]

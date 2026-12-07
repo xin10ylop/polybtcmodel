@@ -223,3 +223,36 @@ $19,468 vs $17,093, DD95 $1,458 vs $2,081.  About 14 trades a day instead of 6. 
 * The live models are now the research's own monthly models: `scripts/train_month_model.py 2026-12` (trained through 2026-11-29, thresholds from the
   walk-forward out-of-sample scores of all earlier months: T-120 top 30 % 0.0712, T-45 0.0888); its December scores equal the research model's exactly.
   Retrain on the first days of each month with the same script (it needs the full Binance history: `research/deep/wf_rebuild.py` and its inputs).
+
+## Automatic monthly model refresh on the box (added 2026-12-07)
+The research procedure retrains both models at the start of each month on everything up to the day before, with the threshold taken from
+the out-of-sample scores of all earlier months. `scripts/monthly_refresh.py` now does this on the box itself, from the public Binance archive
+only. Cron runs it every weekday hour from 00:17 to 14:17 UTC, outside trading hours. `setup_box.sh` installs the cron job; skip it with
+`AUTO_REFRESH=0`. The log is `/home/user/paper/refresh.log`.
+* **First runs**: the box builds its own training history in `/home/user/data_train`: about 700 archive days and the features of every
+  5-minute window since 2025-01-12. It then rescores Oct 2025 – Nov 2026 with each month's walk-forward model. This takes a few hours of
+  quiet weekday time and pauses and resumes on its own. It needs about 3 GB of disk and 1.6 GB of free memory.
+* **Each month** (first quiet weekday slot once the archive has the last day; in January 2027 that is Monday Jan 4, 00:17 UTC):
+  1. Add last month's features.
+  2. Score last month with the model that traded it.
+  3. Train both new models.
+  4. Run the checks: same features, complete data, more rows, thresholds within 0.7×–1.4× of the current ones, correlation ≥ 0.8 with
+     the current model on last month, and 15–50 % of windows over the threshold.
+  5. Publish the models to `/home/user/models_live/<YYYY-MM>/` with a READY file.
+  6. Send SIGTERM to the python trader. Its handler cancels orders, and the restart loop brings it back 5 s later with the same settings.
+     The start-up line shows `model month YYYY-MM from <folder>`.
+* **If a check fails** the folder is kept as `<YYYY-MM>.FAILED` with `checks.json`, and the bot keeps its current model. The bot always
+  loads the newest READY pair, or the repo's `models/` if that is newer, so a model pushed through git still wins.
+* **Verified here**:
+  * A simulated box rebuilt everything from zero: 702 archive days → 23 months of features → 14 months of walk-forward OOS scores →
+    December model. This took 26 min on 4 CPUs.
+  * Day files built from Binance are byte-identical to the research copies.
+  * Box features equal the research features to float rounding (largest absolute difference 3e-6), because chunk boundaries differ.
+  * LightGBM amplifies that rounding: the from-zero December T-45 model gives a different verdict than the live one in 105 of 5,759
+    windows. Changing only the random seed on the research data gives 283. The T-120 model differs in 7.
+  * The box-built walk-forward models are as accurate as the research ones over Nov 2025 – Nov 2026: 54.14 % vs 54.15 % of signals in the
+    right direction at T-120, and 54.81 % vs 54.81 % at T-45. Thresholds are within 0.3 %.
+  * With only last month built on the box, the December model gave 0 different verdicts and passed every check.
+  * The memory-lean trainer reproduces the December models (largest score difference 6e-17, about 1.5 GB peak).
+  * The restart touches only the python trader. A failed check keeps the old model.
+* Weekly retraining was not adopted: monthly is the cadence that was validated walk-forward.

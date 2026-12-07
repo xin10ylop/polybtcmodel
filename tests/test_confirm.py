@@ -5,7 +5,7 @@ import os, sys, tempfile, glob, datetime as dt, numpy as np, pandas as pd
 os.environ.setdefault("A_DEC", "-120"); DAY = sys.argv[1] if len(sys.argv) > 1 else "2026-11-06"; N = int(sys.argv[2]) if len(sys.argv) > 2 else 40
 os.environ["PAPER_DIR"] = tempfile.mkdtemp(prefix="confirm_"); sys.path.insert(0, "/home/user/polybtcmodel/polybtc"); import paper_trader as pt, newa_live; from newa_live import NewA
 d0 = dt.datetime.fromisoformat(DAY + "T00:00:00+00:00"); tl = pt.LiveTimeline(int(d0.timestamp()) - 12 * 86400, days=14); pt.load_archive(tl)
-na120 = NewA(); na45 = NewA(path=os.path.join(newa_live.MODELS, "ourcase_BTC_d-45_live"))
+na120 = NewA(); na45 = NewA(path=os.path.join(newa_live.model_dir(), "ourcase_BTC_d-45_live"))
 D120 = pd.concat([pd.read_parquet(f) for f in glob.glob("/home/user/data/deep/feats_BTC_d-120_ph0_*.parquet")]).set_index("T"); D45 = pd.concat([pd.read_parquet(f) for f in glob.glob("/home/user/data/deep/feats_BTC_ph0_*.parquet")]).set_index("T")
 class FakeExec:
     def __init__(self): self.calls = []
