@@ -64,8 +64,11 @@ def stats(G, rule, t0, t1, cap=False):
     n = len(days); boots = [dd(dly.values[rng.integers(0, n, n)]) for _ in range(4000)]
     return dict(trades=len(G), per_day=len(G) / n, win=100 * G.won.mean(), avg_stake=st.mean(), profit=pnl.sum(), per_dayp=pnl.sum() / n, maxdd=dd(pnl), dd95=float(np.quantile(boots, .95)),
                 worst_day=dly.min(), losing_days=int((dly < 0).sum()), days=n, losing_weeks=int((wk < 0).sum()), weeks=len(wk), ratio=pnl.sum() / max(dd(pnl), 1e-9)), dly
+# live period, strictly out of sample: each month's walk-forward model (November model for Nov 10-30, December model for Dec 1-6; the December
+# walk-forward model IS the deployed one).  dd_trades has the walk-forward scores through Dec 3; Dec 4-6 come from the replay above.
+LO = pd.concat([D[(D.st_strong == "filled") & (D["T"] >= LIVE0)][["T", "m", "won", "va_strong"]].rename(columns={"va_strong": "va"}), L[L["T"] >= pd.Timestamp("2026-12-04").timestamp()][["T", "m", "won", "va"]]], ignore_index=True)
 out = {}
-for per, G, t0, t1 in (("RESEARCH Jun 1 - Nov 10", R, pd.Timestamp("2026-06-01").timestamp(), LIVE0), ("LIVE Nov 10 21:00 - Dec 6", L, LIVE0, LIVE1)):
+for per, G, t0, t1 in (("RESEARCH Jun 1 - Nov 10", R, pd.Timestamp("2026-06-01").timestamp(), LIVE0), ("LIVE Nov 10 21:00 - Dec 6, out-of-sample models", LO, LIVE0, LIVE1), ("LIVE Nov 10 21:00 - Dec 6, December model throughout", L, LIVE0, LIVE1)):
     print(f"\n=== {per}")
     print(f"{'':32s}{'trades':>7s}{'/day':>6s}{'win %':>7s}{'avg $':>7s}{'profit':>9s}{'$/day':>7s}{'max DD':>8s}{'DD95':>7s}{'worst day':>10s}{'losing days':>12s}{'losing wks':>11s}{'profit/DD':>10s}")
     for rule, lbl in (("1.6x", "before: 1.6x rule ($10, $20 2.2x+)"), ("edge", "now: edge sizing ($8 at 1.6x)")):
@@ -79,10 +82,10 @@ for per, G, t0, t1 in (("RESEARCH Jun 1 - Nov 10", R, pd.Timestamp("2026-06-01")
           f"edge's max drawdown smaller in {100*(r<1).mean():.0f} % of runs, median ratio {np.median(r):.2f}")
     sc = stats(G, "edge", t0, t1, cap=True)[0]; sc1 = stats(G, "1.6x", t0, t1, cap=True)[0]
     print(f"with each stake capped at the dollars actually sold to us after the queue: 1.6x ${sc1['profit']:+.0f} (DD ${sc1['maxdd']:.0f}), edge ${sc['profit']:+.0f} (DD ${sc['maxdd']:.0f})")
-for per in ("RESEARCH Jun 1 - Nov 10", "LIVE Nov 10 21:00 - Dec 6"):
-    G = (R if per.startswith("R") else L); F16 = G[G.m >= 1.6]; W = G[G.m < 1.6]
+for per, G in (("RESEARCH Jun 1 - Nov 10", R), ("LIVE out-of-sample", LO)):
+    F16 = G[G.m >= 1.6]; W = G[G.m < 1.6]
     print(f"{per}: strong signals (1.6x+) {len(F16)} won {100*F16.won.mean():.1f} %; weaker signals (1.0-1.6x, only traded by edge sizing) {len(W)} won {100*W.won.mean():.1f} %")
-x = out[("LIVE Nov 10 21:00 - Dec 6", "1.6x")][1]; y = out[("LIVE Nov 10 21:00 - Dec 6", "edge")][1]
+x = out[("LIVE Nov 10 21:00 - Dec 6, out-of-sample models", "1.6x")][1]; y = out[("LIVE Nov 10 21:00 - Dec 6, out-of-sample models", "edge")][1]
 wx = x.groupby(pd.to_datetime(x.index).to_period("W")).sum(); wy = y.groupby(pd.to_datetime(y.index).to_period("W")).sum()
 print("\nlive, week by week (1.6x rule / edge sizing):", "  ".join(f"{k.start_time:%m-%d}: {wx[k]:+.0f}/{wy[k]:+.0f}" for k in wx.index))
 print("live, day by day (1.6x rule / edge sizing):", "  ".join(f"{k[5:]}: {x[k]:+.0f}/{y[k]:+.0f}" for k in x.index))
