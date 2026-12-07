@@ -13,7 +13,7 @@ tl = pt.LiveTimeline(start, days=14); pt.load_archive(tl)
 if tl.known + tl.t0_epoch < max(r["T"] for r in A): print(f"the archive ends {dt.datetime.fromtimestamp(tl.known + tl.t0_epoch, dt.UTC)}: it does not cover {DAY} yet (Binance publishes a day's files the next day; fetch them first)"); sys.exit(2)
 model = pt.Model(tl); NA = {}
 def na(dec):
-    if dec not in NA: NA[dec] = NewA(path=os.path.join(newa_live.model_dir(), f"ourcase_{newa_live.ASSET}_d{dec}_live"))
+    if dec not in NA: NA[dec] = NewA(path=os.path.join(newa_live.MODELS, f"ourcase_{newa_live.ASSET}_d{dec}_live"))
     return NA[dec]
 def replay(T, dec, open_known=True):
     tl.known = (T + dec - 7) - tl.t0_epoch; tl.last_spot_sec = T + dec - 7; model.regime_cache.pop((T, dec, 0), None); model.regime(T, dec, 0)

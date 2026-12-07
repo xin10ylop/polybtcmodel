@@ -594,7 +594,7 @@ class Trader:
         assert self.a_rule in ("new", "old"), f"A_RULE must be new or old, not {self.a_rule!r}"
         assert self.a_rule == "new" or A_DEC == -45, "the old rule only exists at T-45"
         self.a_confirm = A_DEC < -45 and os.environ.get("A_CONFIRM", "1") == "1"; self.a_side = {}      # earlier decision: at T-43 the T-45 model is asked again and the resting bid is cancelled when it points the other way
-        import newa_live; self.newa45 = NewA(path=os.path.join(newa_live.model_dir(), f"ourcase_{newa_live.ASSET}_d-45_live")) if self.a_confirm else None
+        import newa_live; self.newa45 = NewA(path=os.path.join(newa_live.MODELS, f"ourcase_{newa_live.ASSET}_d-45_live")) if self.a_confirm else None
         self.thr45 = float(self.newa45.meta["tier_abs_score"]["top30"]) if self.newa45 is not None else np.inf
         self.a_cancel = min(int(os.environ.get("A_CANCEL_S", ("-30" if A_DEC == -45 else "-15") if self.a_rule == "new" else "-40")), -5)      # the unfilled bid is cancelled at T+a_cancel. New rule: the bid goes out at about T-42 (it waits for the T-45 bar), so T-40 would leave about 3 s; with real fills the new model's top tier keeps its edge when the bid rests to T-30 (reports/deep_fill_sensitivity_BTC.csv)
         self.newa = NewA(); log((f"trading hours: weekdays {A_WD_HOURS[0]}-{A_WD_HOURS[1]} UTC, weekends all day" if A_WD_HOURS else "trading hours: all")); log(f"rule A: {self.a_rule}, decision at T{A_DEC}s, unfilled bid cancelled at T{self.a_cancel}s" + (f" (model {self.meta_name()}, trade when |score| >= {self.newa.thr:.4f} = {self.newa.tier})" if self.a_rule == "new" else ""))
@@ -627,7 +627,7 @@ class Trader:
         self.conds = {}
 
     def meta_name(self):
-        return f"{self.newa.meta['asset']} d{self.newa.meta['decision_offset']} trained through {self.newa.meta['trained_through'][:10]}, {len(self.newa.feats)} features, model month {self.newa.meta.get('month', '?')} from {__import__('newa_live').model_dir()}"
+        return f"{self.newa.meta['asset']} d{self.newa.meta['decision_offset']} trained through {self.newa.meta['trained_through'][:10]}, {len(self.newa.feats)} features"
 
     def lat(self, scheduled, feed=None, last_sec=None):
         """Feed freshness and timing at a decision: seconds since the last received spot bar / perp trade / Polymarket print, how late

@@ -42,9 +42,6 @@ fi
 echo "   perp feed $PERP_FEED | live $LIVE (dry_run $DRY_RUN, stake \$$STAKE_USD)"
 nohup bash -c 'while true; do /home/user/venv/bin/python3 -W ignore polybtc/paper_trader.py >> $PAPER_DIR/stdout.log 2>&1; echo "trader exited $(date -u)" >> $PAPER_DIR/stdout.log; sleep 5; done' > /dev/null 2>&1 &
 sleep 5; tail -3 $PAPER_DIR/paper.log 2>/dev/null || true
-if [ "${AUTO_REFRESH:-1}" = "1" ]; then                               # monthly model refresh on this box (scripts/monthly_refresh.py); AUTO_REFRESH=0 to skip
-  echo "== monthly model refresh (cron, weekdays 00-15 UTC)"; bash /home/user/polybtcmodel/scripts/install_refresh_cron.sh || echo "   WARNING: refresh cron not installed (the bot runs normally)"
-fi
 echo "running.  log:   tail -f /home/user/paper/paper.log"
 echo "          tally: PAPER_DIR=/home/user/paper /home/user/venv/bin/python3 /home/user/polybtcmodel/polybtc/paper_trader.py --summary"
 echo "          audit: PAPER_DIR=/home/user/paper /home/user/venv/bin/python3 /home/user/polybtcmodel/polybtc/paper_audit.py --day $(date -u -d yesterday +%F)"
