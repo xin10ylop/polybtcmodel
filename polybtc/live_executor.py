@@ -239,8 +239,8 @@ class LiveExecutor:
     # ---------------------------------------------------------------- decisions from the paper trader
     def buy(self, strategy, T, side, price, cancel_at, token_up, token_down, condition_id, tp, mult=1.0):
         """Rest a BUY limit for `strategy` on `side` at `price`; cancel at epoch `cancel_at` if unfilled; sell limit `tp` after the fill (None = hold).
-        mult scales the stake for this order (rule A: larger on the strongest signals); it is bounded to 1..5 here whatever the caller passes."""
-        mult = min(max(float(mult), 1.0), 5.0)
+        mult scales the stake for this order (rule A: by signal strength); it is bounded to 0.05..5 here whatever the caller passes, and an order is never under 5 shares."""
+        mult = min(max(float(mult), 0.05), 5.0)      # never below 5 shares (_size)
         with self.lock:
             if not self._can_open(strategy): return None
             if cancel_at is not None and time.time() > cancel_at - 1.0:

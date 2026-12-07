@@ -197,3 +197,15 @@ of 25, against $37,431 / $2,996 / 4 of 25 for the default rule.  Raw accuracy of
 against 6.5 for the default rule, so it is the steadier rule (win rate, losing weeks), not a proven better earner; at small stakes (orders fill
 completely) the default rule earns about twice as much.  Bidding only after the T-45 check (from T-43) was worse in every version.
 Tests: `tests/test_strong_rule.py`, `tests/test_confirm.py` (follows A_CONFIRM_STRONG).
+
+## Edge sizing (added 2026-12-07, off by default)
+
+`A_SIZING=edge A_MIN_X=1.0 A_CONFIRM_STRONG=1 A_STRONG_X=0 STAKE_USD=8`: every top-30 % signal is traded, with a stake proportional to its estimated edge,
+`STAKE_USD x (2p(m)-1)/(2p(1.6)-1)`, `p(m) = logistic(0.112 + 0.310 ln m)` (m = |score| / threshold; curve fitted on the real fills, the 5-share minimum still
+applies): 1.0x $3.49, 1.3x $6.02, 1.6x $8.00, 2.2x $11.01, 3x $13.89.  Losses do not cluster (after a loss the next fill wins 60 %; fills within 30 minutes
+tend to have opposite results), so pausing or shrinking after losses cannot help; adding the weaker signals at small stakes does, because their results are
+largely independent of the strong ones.  Research: `research/deep/dd_data.py`, `dd_lab.py`, `dd_check.py` (walk-forward scores rebuilt from scratch by
+`wf_rebuild.py`; the sizing method was chosen with the curve fitted on Jun 1 - Sep 30 and judged on Oct 1 - Dec 3, where it cut the bad-case drawdown from
+$196 to $94-104 at about the same profit).  Jun 1 - Dec 3 at $8 against the deployed 1.6x rule at $10: profit $2,830 vs $2,716, DD95 (95th percentile of
+the max drawdown over day reshuffles) $144 vs $228, worst day -$48 vs -$99, losing weeks 2 vs 5 of 27; at ten times the size with real fill limits
+$19,468 vs $17,093, DD95 $1,458 vs $2,081.  About 14 trades a day instead of 6.  Tests: `tests/test_edge_sizing.py`, `tests/test_executor_fake.py`.

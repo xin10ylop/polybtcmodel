@@ -58,9 +58,20 @@ def a_keep_bid(side, s45, thr45):
     """T-43 check of an unfilled rule-A bid: keep it when the T-45 model agrees (and, with A_CONFIRM_STRONG, is in its top 30 %); no score -> keep."""
     if s45 is None or not np.isfinite(s45): return True
     agree = (s45 > 0) == (side == "UP"); return agree and (abs(s45) >= thr45 if A_CONFIRM_STRONG else True)
+A_SIZING = os.environ.get("A_SIZING", "flat")           # "edge": stake proportional to the signal's estimated edge (research/deep/dd_lab.py, dd_check.py)
+A_EDGE_A = float(os.environ.get("A_EDGE_A", "0.112")); A_EDGE_B = float(os.environ.get("A_EDGE_B", "0.310")); A_EDGE_REF = float(os.environ.get("A_EDGE_REF", "1.6"))
+assert A_SIZING in ("flat", "edge"), "A_SIZING must be flat or edge"
+def a_edge_p(m):
+    """Estimated chance that a filled rule-A bid wins, from the score's multiple of the threshold: logistic(a + b ln m), fitted on the real fills."""
+    return 1.0 / (1.0 + np.exp(-(A_EDGE_A + A_EDGE_B * np.log(m))))
 def a_stake_mult(score, thr):
-    """Stake multiplier of a rule-A order: A_STRONG_MULT when the score is at least A_STRONG_X times the trade threshold, else 1."""
-    return A_STRONG_MULT if (A_STRONG_X > 0 and score is not None and np.isfinite(score) and abs(score) >= A_STRONG_X * thr) else 1.0
+    """Stake multiplier of a rule-A order.  A_SIZING=edge: (2p(m) - 1) / (2p(A_EDGE_REF) - 1), so STAKE_USD is the stake of a signal at A_EDGE_REF x the
+    threshold, smaller below and larger above (at most 5x).  Otherwise A_STRONG_MULT when |score| >= A_STRONG_X x the threshold, else 1."""
+    if score is None or not np.isfinite(score) or thr <= 0: return 1.0
+    if A_SIZING == "edge":
+        m = abs(score) / thr; ref = 2 * a_edge_p(A_EDGE_REF) - 1
+        return float(min(max((2 * a_edge_p(m) - 1) / ref, 0.0), 5.0)) if m > 0 and ref > 0 else 1.0
+    return A_STRONG_MULT if (A_STRONG_X > 0 and abs(score) >= A_STRONG_X * thr) else 1.0
 def a_hours_ok(T):
     """Research (research/deep/policy_hours.py): with real fills the edge sits in weekends and weekday 16-24 UTC; weekday 00-16 UTC was a coin flip."""
     if A_WD_HOURS is None: return True
@@ -588,7 +599,9 @@ class Trader:
         self.a_cancel = min(int(os.environ.get("A_CANCEL_S", ("-30" if A_DEC == -45 else "-15") if self.a_rule == "new" else "-40")), -5)      # the unfilled bid is cancelled at T+a_cancel. New rule: the bid goes out at about T-42 (it waits for the T-45 bar), so T-40 would leave about 3 s; with real fills the new model's top tier keeps its edge when the bid rests to T-30 (reports/deep_fill_sensitivity_BTC.csv)
         self.newa = NewA(); log((f"trading hours: weekdays {A_WD_HOURS[0]}-{A_WD_HOURS[1]} UTC, weekends all day" if A_WD_HOURS else "trading hours: all")); log(f"rule A: {self.a_rule}, decision at T{A_DEC}s, unfilled bid cancelled at T{self.a_cancel}s" + (f" (model {self.meta_name()}, trade when |score| >= {self.newa.thr:.4f} = {self.newa.tier})" if self.a_rule == "new" else ""))
         log(f"signal filter: trade when |score| >= {A_MIN_X:g} x {self.newa.thr:.4f} = {A_MIN_X * self.newa.thr:.4f}; T-43 check keeps the bid when the T-45 model agrees" + (f" and |score45| >= {self.thr45:.4f}" if A_CONFIRM_STRONG else ""))
-        log(f"stake: x{A_STRONG_MULT:g} when |score| >= {A_STRONG_X:g} x the threshold ({A_STRONG_X * self.newa.thr:.4f})" if A_STRONG_X > 0 else "stake: the same on every signal")
+        stake0 = float(os.environ.get("STAKE_USD", "5")); mt = lambda x: a_stake_mult(x * self.newa.thr, self.newa.thr)
+        if A_SIZING == "edge": log(f"stake: by edge, ${stake0:g} at {A_EDGE_REF:g}x the threshold, p(m) = logistic({A_EDGE_A:+.3f} {A_EDGE_B:+.3f} ln m): 1.0x ${stake0 * mt(1.0):.2f}, 1.3x ${stake0 * mt(1.3):.2f}, 1.6x ${stake0 * mt(1.6):.2f}, 2.2x ${stake0 * mt(2.2):.2f}, 3x ${stake0 * mt(3.0):.2f} (never under 5 shares)")
+        else: log(f"stake: x{A_STRONG_MULT:g} when |score| >= {A_STRONG_X:g} x the threshold ({A_STRONG_X * self.newa.thr:.4f})" if A_STRONG_X > 0 else "stake: the same on every signal")
         self.exec = None
         if os.environ.get("LIVE") == "1":      # first: cancels the orders a crashed run left on the book before the 3-minute backfill
             from live_executor import LiveExecutor
@@ -816,7 +829,7 @@ class Trader:
                         if bad and action.startswith("BUY"): log(f"[A] T={dt.datetime.fromtimestamp(T, dt.UTC):%H:%M} NO TRADE (data quality): " + "; ".join(bad)); action = "skip-data"
                         if action.startswith("BUY"): place(action, p)
                     self.ffc.write(json.dumps(dict(strategy="A", T=T, ts=round(time.time(), 2), stake_mult=mult, market=mkt, z_s5=z5, agree=agree, book_imb=imb, book_age=bk_age, book_agree=book_agree, book_gates=self.book_vote, action=action, rule=self.a_rule, dec=A_DEC, new_score=ns, new_thr=self.newa.thr, f_disp15=nd15, open_known=open_known, new_action=new_action, old_action=old_action, quality=bad, **q, **fc)) + "\n"); self.ffc.flush()
-                    log(f"[A] T={dt.datetime.fromtimestamp(T, dt.UTC):%H:%M} NEW score={ns:+.4f} (trade at |score|>={A_MIN_X * self.newa.thr:.4f}) -> {action if self.a_rule == 'new' else new_action}{f' x{mult:g} stake (strong signal)' if mult != 1.0 and str(action).startswith('BUY') else ''} | old rule: p_close={p:.3f} z5={z5:+.3f} agree={agree} -> {old_action} | market={mkt:.3f} ({fc.get('compute_s')}s, T{time.time() - T:+.1f}s)")
+                    log(f"[A] T={dt.datetime.fromtimestamp(T, dt.UTC):%H:%M} NEW score={ns:+.4f} (trade at |score|>={A_MIN_X * self.newa.thr:.4f}) -> {action if self.a_rule == 'new' else new_action}{(f' stake x{mult:.2f} (edge sizing)' if A_SIZING == 'edge' else f' x{mult:g} stake (strong signal)') if mult != 1.0 and str(action).startswith('BUY') else ''} | old rule: p_close={p:.3f} z5={z5:+.3f} agree={agree} -> {old_action} | market={mkt:.3f} ({fc.get('compute_s')}s, T{time.time() - T:+.1f}s)")
                 self.confirm_a(T, now)
                 # ---- strategy B decision at T (bars through T-1 final at ~T+1.5)
                 if "B" in ENABLED and T - 300 + 1.6 <= now < T - 300 + 10 and ("B", T - 300) not in self.done and self.tl.known >= (T - 300) - self.tl.t0_epoch:   # skip stale windows after a restart

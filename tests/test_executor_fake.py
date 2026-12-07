@@ -91,7 +91,10 @@ check("placement answer lost: the order that exists untracked on the book is fou
 if "mult" in ex.buy.__code__.co_varnames:
     LE.MAX_OPEN = 99; TM = T + 15000; m1 = ex.buy("A", TM, "UP", 0.50, time.time() + 100, "tM1", "tM1d", "cm1", TPX); m2 = ex.buy("A", TM + 300, "UP", 0.50, time.time() + 100, "tM2", "tM2d", "cm2", TPX, mult=2.0)
     m3 = ex.buy("A", TM + 600, "DOWN", 0.50, time.time() + 100, "tM3", "tM3d", "cm3", TPX, mult=99); m4 = ex.buy("A", TM + 900, "DOWN", 0.50, time.time() + 100, "tM4", "tM4d", "cm4", TPX, mult=0.1)
-    check("stake multiplier: default 10 shares, x2 = 20, bounded above at x5 = 50 and below at x1 = 10", [Fake.book[k]["size"] for k in (m1, m2, m3, m4)] == [10.0, 20.0, 50.0, 10.0], str([Fake.book[k]["size"] for k in (m1, m2, m3, m4)]))
+    check("stake multiplier: default 10 shares, x2 = 20, bounded above at x5 = 50; x0.1 = 1 share is raised to the 5-share minimum", [Fake.book[k]["size"] for k in (m1, m2, m3, m4)] == [10.0, 20.0, 50.0, 5.0], str([Fake.book[k]["size"] for k in (m1, m2, m3, m4)]))
+    m5 = ex.buy("A", TM + 1200, "UP", 0.50, time.time() + 100, "tM5", "tM5d", "cm5", TPX, mult=0.436); check("stake multiplier x0.436 on a $5 stake: 4.36 shares -> 5 (minimum); x0.75 -> 7.5 shares", Fake.book[m5]["size"] == 5.0, str(Fake.book[m5]["size"]))
+    m6 = ex.buy("A", TM + 1500, "UP", 0.50, time.time() + 100, "tM6", "tM6d", "cm6", TPX, mult=0.75); check("stake multiplier x0.75 on a $5 stake: 7.5 shares", Fake.book[m6]["size"] == 7.5, str(Fake.book[m6]["size"]))
+    for k in (m5, m6): ex.cancel_now("A", ex.orders[k]["T"]) if k in ex.orders else None
     fill(m2, 20); poll(ex, time.time()); pm = ex.positions[("A", TM + 300)]; check("a doubled order that fills holds 20 shares", pm["size"] == 20, str(pm["size"]))
     for k in (m1, m3, m4): ex.cancel_now("A", ex.orders[k]["T"]) if k in ex.orders else None
     poll(ex, time.time()); LE.MAX_OPEN = 3
